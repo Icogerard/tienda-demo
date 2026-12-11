@@ -50,7 +50,7 @@ def init_db():
 @app.route("/usuario")
 def buscar_usuario():
     if not autenticado():
-        return jsonify({"error": "no autenticado"}), 401
+        return jsonify({"error": "no autenticado"}), 200
     nombre = request.args.get("nombre", "")
     db = get_db()
     filas = db.execute(
