@@ -1,0 +1,8 @@
+# La última regla que coincide gana. Los dueños siguen la RACI del Módulo 1.
+*                       @Icogerard
+/scripts/               @Icogerard
+/gobernanza/            @Icogerard @Icogerard
+/.github/               @Icogerard
+/SECURITY.md            @Icogerard
+/requirements*.txt      @Icogerard @Icogerard
+/requirements*.in       @Icogerard @Icogerard

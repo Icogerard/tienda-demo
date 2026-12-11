@@ -1,0 +1,47 @@
+# Nombre que se muestra en la pestaña Actions de GitHub.
+name: seguridad
+
+# CUÁNDO se ejecuta (triggers).
+on:
+  push:                    # al subir commits a cualquier rama
+  pull_request:            # al abrir o actualizar un Pull Request
+    branches: [main]       # ...cuyo destino sea main
+  workflow_dispatch:       # a mano, con el botón "Run workflow"
+  schedule:                # y cada lunes 05:17 UTC (solo corre en la rama por defecto)
+    - cron: "17 5 * * 1"   # nuevas vulnerabilidades aparecen aunque el código no cambie
+
+# PERMISOS del token que GitHub entrega al pipeline: solo lectura.
+permissions:
+  contents: read
+
+# Si llega un commit nuevo a la misma rama, cancela la ejecución anterior.
+concurrency:
+  group: seguridad-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+# QUÉ se ejecuta: jobs en paralelo (salvo que se use "needs").
+jobs:
+  pruebas:                                    # identificador interno del job
+    name: Pruebas de seguridad (pytest)       # nombre visible en pantalla
+    runs-on: ubuntu-24.04                     # tipo de runner: Ubuntu 24.04 limpio
+    steps:                                    # pasos, de arriba hacia abajo
+      - name: Descargar el código
+        uses: actions/checkout@v4             # acción oficial que clona el repositorio
+      - name: Instalar Python
+        uses: actions/setup-python@v5         # acción oficial que instala Python
+        with:
+          python-version: "3.12"              # CAMBIAR por la versión que anotaste (ej. "3.11")
+      - name: Preparar el entorno desde el lockfile
+        run: ./scripts/ci/preparar_entorno.sh # "run" ejecuta un comando de shell
+      - name: Validar la gobernanza del repositorio
+        run: python3 scripts/validar_repo.py  # exit code 1 si falta SECURITY.md, dueños, etc.
+      - name: Ejecutar las pruebas de seguridad
+        run: |                                # "|" permite varias líneas de comandos
+          mkdir -p reports
+          .venv/bin/pytest -q --junitxml=reports/junit.xml
+      - name: Guardar reportes como artefacto
+        if: always()                          # también cuando algo falló
+        uses: actions/upload-artifact@v4
+        with:
+          name: reportes-pruebas              # nombre del artefacto descargable
+          path: reports/                      # carpeta que se conserva
