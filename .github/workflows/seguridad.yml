@@ -45,3 +45,36 @@ jobs:
         with:
           name: reportes-pruebas              # nombre del artefacto descargable
           path: reports/                      # carpeta que se conserva
+
+  sast:
+    name: SAST (Bandit y Semgrep)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"              # misma versión que en el job pruebas
+      - name: Preparar el entorno desde el lockfile
+        run: ./scripts/ci/preparar_entorno.sh
+      - name: Instalar Semgrep (versión fija)
+        run: |
+          .venv/bin/pip install --quiet semgrep==1.90.0
+          .venv/bin/pip install --quiet "setuptools<82"
+      - name: Bandit como compuerta (bloquea hallazgos HIGH)
+        run: ./scripts/security_gate.sh       # el mismo script de M1: exit 1 si hay HIGH
+      - name: Semgrep con reglas propias (bloquea cualquier hallazgo)
+        if: always()                          # corre aunque Bandit haya fallado: se ven ambos
+        run: |
+          mkdir -p reports
+          .venv/bin/semgrep scan --config .semgrep/tienda.yml --metrics=off --disable-version-check --error --sarif --output reports/semgrep.sarif tienda
+      - name: Resumen del reporte SARIF
+        if: always()
+        run: jq -r '.runs[0].results[] | .ruleId + "  " + .locations[0].physicalLocation.artifactLocation.uri' reports/semgrep.sarif || true
+      - name: Guardar reportes como artefacto
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reportes-sast
+          path: reports/
