@@ -78,3 +78,50 @@ jobs:
         with:
           name: reportes-sast
           path: reports/
+
+  dependencias:
+    name: SCA (pip-audit sobre el lockfile)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Preparar el entorno desde el lockfile
+        run: ./scripts/ci/preparar_entorno.sh
+      - name: Reportes JSON y SBOM CycloneDX (no bloquean)
+        run: |
+          mkdir -p reports
+          .venv/bin/pip-audit -r requirements.txt --no-deps --disable-pip --format json --output reports/pip-audit.json || true
+          .venv/bin/pip-audit -r requirements.txt --no-deps --disable-pip --format cyclonedx-json --output reports/sbom.cdx.json || true
+      - name: Compuerta (falla si hay vulnerabilidades conocidas)
+        run: .venv/bin/pip-audit -r requirements.txt --no-deps --disable-pip
+      - name: Guardar reportes como artefacto
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reportes-dependencias
+          path: reports/
+
+  secretos:
+    name: Secretos (Gitleaks sobre todo el historial)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Descargar TODO el historial
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0                      # 0 = historial completo; sin esto solo vería el último commit
+      - name: Instalar Gitleaks (versión fija, verificada)
+        run: ./scripts/ci/instalar_herramientas.sh gitleaks
+      - name: Escanear el historial (bloquea si hay secretos)
+        run: |
+          mkdir -p reports
+          ./bin/gitleaks git --no-banner --redact --verbose --report-format sarif --report-path reports/gitleaks.sarif
+      - name: Guardar reportes como artefacto
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reportes-secretos
+          path: reports/
